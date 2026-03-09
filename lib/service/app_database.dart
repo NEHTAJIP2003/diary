@@ -21,7 +21,18 @@ class AppDatabase {
 
     final path = join(dbPath, fileName);
 
-    return await openDatabase(path, version: 2, onCreate: _createDB);
+    return await openDatabase(
+      path,
+      version: 3,
+      onCreate: _createDB,
+      onUpgrade: _upgradeDB,
+    );
+  }
+
+  Future _upgradeDB(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 3) {
+      await db.execute('ALTER TABLE diary ADD COLUMN image_path TEXT');
+    }
   }
 
   Future _createDB(Database db, int version) async {
@@ -33,7 +44,8 @@ class AppDatabase {
         mood TEXT NOT NULL,
         date TEXT NOT NULL,
         updated_at TEXT NOT NULL,
-        is_favorite INTEGER NOT NULL
+        is_favorite INTEGER NOT NULL,
+        image_path TEXT
       )
     ''');
   }

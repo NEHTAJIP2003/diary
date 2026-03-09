@@ -6,6 +6,7 @@ class DiaryEntry {
   final DateTime date;
   final DateTime updatedAt;
   final bool isFavorite;
+  final String? imagePath;
 
   DiaryEntry({
     this.id,
@@ -15,6 +16,7 @@ class DiaryEntry {
     required this.date,
     required this.updatedAt,
     this.isFavorite = false,
+    this.imagePath,
   });
 
   Map<String, dynamic> toMap() {
@@ -26,6 +28,7 @@ class DiaryEntry {
       'date': date.toIso8601String(),
       'updated_at': updatedAt.toIso8601String(),
       'is_favorite': isFavorite ? 1 : 0,
+      'image_path': imagePath,
     };
   }
 
@@ -40,6 +43,7 @@ class DiaryEntry {
           ? DateTime.parse(map['updated_at'])
           : DateTime.parse(map['date']),
       isFavorite: map['is_favorite'] == 1,
+      imagePath: map['image_path'],
     );
   }
 
@@ -51,6 +55,7 @@ class DiaryEntry {
     DateTime? date,
     DateTime? updatedAt,
     bool? isFavorite,
+    String? imagePath,
   }) {
     return DiaryEntry(
       id: id ?? this.id,
@@ -60,6 +65,7 @@ class DiaryEntry {
       date: date ?? this.date,
       updatedAt: updatedAt ?? this.updatedAt,
       isFavorite: isFavorite ?? this.isFavorite,
+      imagePath: imagePath ?? this.imagePath,
     );
   }
 }

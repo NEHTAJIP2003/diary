@@ -1,7 +1,17 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:path/path.dart' as p;
+import 'package:speech_to_text/speech_to_text.dart' as stt;
+import 'package:permission_handler/permission_handler.dart';
 import '../models/diary_entry.dart';
+import 'package:intl/intl.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:file_saver/file_saver.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/mood_chip.dart';
 
@@ -20,6 +30,12 @@ class _DiaryEditorScreenState extends State<DiaryEditorScreen> {
   late DateTime _selectedDate;
   String _selectedMood = 'Neutral';
 
+  late stt.SpeechToText _speech;
+  bool _isListening = false;
+  String _previousText = '';
+  String? _selectedImagePath;
+  final ImagePicker _picker = ImagePicker();
+
   final List<String> _moods = [
     'Happy',
     'Sad',
@@ -35,6 +51,8 @@ class _DiaryEditorScreenState extends State<DiaryEditorScreen> {
     _contentController = TextEditingController(text: widget.entry?.content);
     _selectedDate = widget.entry?.date ?? DateTime.now();
     _selectedMood = widget.entry?.mood ?? 'Neutral';
+    _selectedImagePath = widget.entry?.imagePath;
+    _speech = stt.SpeechToText();
   }
 
   @override
@@ -79,6 +97,10 @@ class _DiaryEditorScreenState extends State<DiaryEditorScreen> {
           ),
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.download_rounded, color: Colors.black54),
+            onPressed: _downloadPdf,
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: TextButton(
@@ -185,6 +207,39 @@ class _DiaryEditorScreenState extends State<DiaryEditorScreen> {
                         filled: false,
                       ),
                     ),
+                    if (_selectedImagePath != null) ...[
+                      const SizedBox(height: 16),
+                      Stack(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.file(
+                              File(_selectedImagePath!),
+                              width: double.infinity,
+                            ),
+                          ),
+                          Positioned(
+                            top: 8,
+                            right: 8,
+                            child: CircleAvatar(
+                              backgroundColor: Colors.black54,
+                              child: IconButton(
+                                icon: const Icon(
+                                  Icons.close,
+                                  color: Colors.white,
+                                  size: 20,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    _selectedImagePath = null;
+                                  });
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 100), // Bottom padding
                   ],
                 ),
@@ -242,17 +297,19 @@ class _DiaryEditorScreenState extends State<DiaryEditorScreen> {
                   Row(
                     children: [
                       IconButton(
-                        onPressed: () {}, // Placeholder for image attachment
+                        onPressed: _pickImage,
                         icon: Icon(
                           Icons.image_outlined,
                           color: Colors.grey[400],
                         ),
                       ),
                       IconButton(
-                        onPressed: () {},
+                        onPressed: _listen,
                         icon: Icon(
-                          Icons.mic_none_rounded,
-                          color: Colors.grey[400],
+                          _isListening
+                              ? Icons.mic_rounded
+                              : Icons.mic_none_rounded,
+                          color: _isListening ? Colors.red : Colors.grey[400],
                         ),
                       ),
                     ],
@@ -337,8 +394,161 @@ class _DiaryEditorScreenState extends State<DiaryEditorScreen> {
       date: _selectedDate,
       updatedAt: DateTime.now(),
       isFavorite: widget.entry?.isFavorite ?? false,
+      imagePath: _selectedImagePath,
     );
 
     Navigator.of(context).pop(entry);
+  }
+
+  Future<void> _pickImage() async {
+    final pickedFile = await _picker.pickImage(source: ImageSource.gallery);
+    if (pickedFile != null) {
+      final appDir = await getApplicationDocumentsDirectory();
+      final fileName = p.basename(pickedFile.path);
+      final savedImage = await File(
+        pickedFile.path,
+      ).copy('${appDir.path}/$fileName');
+      setState(() {
+        _selectedImagePath = savedImage.path;
+      });
+    }
+  }
+
+  void _listen() async {
+    if (!_isListening) {
+      final status = await Permission.microphone.request();
+      if (status != PermissionStatus.granted) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Microphone permission denied')),
+        );
+        return;
+      }
+
+      bool available = await _speech.initialize(
+        onStatus: (val) {
+          if (val == 'done' || val == 'notListening') {
+            setState(() => _isListening = false);
+          }
+        },
+        onError: (val) {
+          print('onError: ${val.errorMsg}');
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Speech error: ${val.errorMsg}')),
+            );
+          }
+        },
+      );
+
+      if (available) {
+        _previousText = _contentController.text;
+        setState(() => _isListening = true);
+        _speech.listen(
+          onResult: (val) => setState(() {
+            String newText;
+            if (_previousText.isNotEmpty) {
+              newText = '$_previousText ${val.recognizedWords}';
+            } else {
+              newText = val.recognizedWords;
+            }
+            _contentController.value = TextEditingValue(
+              text: newText,
+              selection: TextSelection.collapsed(offset: newText.length),
+            );
+          }),
+          listenFor: const Duration(seconds: 30),
+          pauseFor: const Duration(seconds: 5),
+          partialResults: true,
+          cancelOnError: true,
+          listenMode: stt.ListenMode.dictation,
+        );
+      } else {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Speech recognition not available on this device.'),
+          ),
+        );
+      }
+    } else {
+      setState(() => _isListening = false);
+      _speech.stop();
+    }
+  }
+
+  Future<void> _downloadPdf() async {
+    final pdf = pw.Document();
+
+    final title = _titleController.text.trim().isEmpty
+        ? 'Untitled'
+        : _titleController.text.trim();
+    final content = _contentController.text.trim();
+    final dateStr =
+        '${DiaryTheme.formatFullDate(_selectedDate)} ${DiaryTheme.formatTime(_selectedDate)}';
+
+    pw.ImageProvider? imageProvider;
+    if (_selectedImagePath != null) {
+      final imageFile = File(_selectedImagePath!);
+      if (imageFile.existsSync()) {
+        final imageBytes = await imageFile.readAsBytes();
+        imageProvider = pw.MemoryImage(imageBytes);
+      }
+    }
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(32),
+        build: (pw.Context context) {
+          return [
+            pw.Text(
+              title,
+              style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold),
+            ),
+            pw.SizedBox(height: 8),
+            pw.Text(
+              dateStr,
+              style: const pw.TextStyle(fontSize: 14, color: PdfColors.grey700),
+            ),
+            pw.SizedBox(height: 16),
+            pw.Text(content, style: const pw.TextStyle(fontSize: 12)),
+            if (imageProvider != null) ...[
+              pw.SizedBox(height: 20),
+              pw.Image(imageProvider),
+            ],
+          ];
+        },
+      ),
+    );
+
+    final String fileName =
+        'Diary_${DateFormat('yyyyMMdd_HHmmss').format(DateTime.now())}';
+
+    final bytes = await pdf.save();
+    final savedFilePath = await FileSaver.instance.saveFile(
+      name: fileName,
+      bytes: bytes,
+      fileExtension: 'pdf',
+      mimeType: MimeType.pdf,
+    );
+
+    if (mounted) {
+      if (savedFilePath.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Diary downloaded as PDF: $fileName.pdf'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to download PDF'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 }

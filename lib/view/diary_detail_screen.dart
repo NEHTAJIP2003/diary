@@ -90,7 +90,7 @@ class _DiaryDetailScreenState extends State<DiaryDetailScreen> {
         Selector<DiaryViewModel, bool>(
           selector: (_, vm) =>
               vm.getEntryById(liveEntry.id!)?.isFavorite ?? false,
-          builder: (_, isFav, __) {
+          builder: (_, isFav, _) {
             return IconButton(
               icon: Icon(
                 isFav ? Icons.star_rounded : Icons.star_outline_rounded,

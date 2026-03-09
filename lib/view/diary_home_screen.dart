@@ -259,7 +259,7 @@ class _DiaryHomeScreenState extends State<DiaryHomeScreen> {
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
         child: Selector<DiaryViewModel, String>(
           selector: (_, vm) => vm.searchQuery,
-          builder: (_, query, __) {
+          builder: (_, query, _) {
             return Container(
               decoration: BoxDecoration(
                 color: Colors.white,
@@ -309,7 +309,7 @@ class _DiaryHomeScreenState extends State<DiaryHomeScreen> {
     return SliverToBoxAdapter(
       child: Selector<DiaryViewModel, String>(
         selector: (_, vm) => vm.moodFilter,
-        builder: (_, filter, __) {
+        builder: (_, filter, _) {
           return SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),

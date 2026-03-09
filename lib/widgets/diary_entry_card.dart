@@ -176,6 +176,15 @@ class DiaryEntryCard extends StatelessWidget {
                       ),
                       const Spacer(),
 
+                      if (entry.imagePath != null) ...[
+                        Icon(
+                          Icons.image_rounded,
+                          size: 16,
+                          color: moodColor.withOpacity(0.8),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+
                       // Mini mood badge
                       Container(
                         padding: const EdgeInsets.symmetric(
